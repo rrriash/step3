@@ -25,63 +25,6 @@ function brute(g) {
   visit(0, g.n - 1, 0);
   return best;
 }
-for (const g of levels)
-  test(g.name, () => {
-    const expected = brute(g);
-    for (const mode of ["K", "P"]) {
-      const solution = solve(g, mode);
-      assert.equal(solution.cost, expected);
-      const s = begin(g, mode);
-      for (const step of solution.steps) assert.ok(act(s, step.k, step.take));
-      assert.equal(state(s).stars, 3);
-      assert.equal(state(s).chosen.length, g.n - 1);
-    }
-  });
-test("Цикл не даёт победу даже при достаточном запасе. Отмена восстанавливает журнал", () => {
-  const s = begin(levels[3]);
-  s.budget = 30;
-  for (const k of [0, 1, 2]) act(s, k, true);
-  assert.match(state(s).fail, /цикл/);
-  assert.ok(!act(s, 3, true));
-  assert.ok(undo(s));
-  assert.equal(state(s).errors, 0);
-  act(s, 2, false);
-  act(s, 3, true);
-  act(s, 4, true);
-  assert.equal(state(s).stars, 2);
-});
-test("Допускаются разные рёбра минимального веса и разные остовы", () => {
-  const s = begin(levels[5]);
-  for (const k of [6, 7, 0, 3]) act(s, k, true);
-  for (const k of [1, 4]) act(s, k, false);
-  act(s, 5, true);
-  assert.equal(state(s).stars, 3);
-});
-test("Прим разрешает только расширение освещённой области", () => {
-  const s = begin(levels[7]);
-  assert.ok(!act(s, 1, true));
-  assert.ok(!act(s, 0, false));
-  assert.equal(s.log.length, 0);
-});
-test("Перерасход и разрыв выявляются сразу", () => {
-  const s = begin(levels[0]);
-  act(s, 2, true);
-  assert.match(state(s).fail, /нити/);
-  const t = begin(levels[0]);
-  t.budget = 100;
-  act(t, 0, false);
-  act(t, 1, false);
-  assert.match(state(t).fail, /отрезана/);
-});
-test("Минимум с нарушением порядка приносит две звезды, финал требует точности", () => {
-  const s = begin(levels[0]);
-  act(s, 1, true);
-  act(s, 0, true);
-  assert.equal(state(s).stars, 2);
-  const t = begin(levels[11], "K");
-  act(t, 3, true);
-  assert.match(state(t).fail, /порядок/);
-});
 test("400 задач мастерской, 4 размера и разные стартовые лоскуты", () => {
   for (let n = 5; n <= 8; n++)
     for (let seed = 0; seed < 100; seed++) {
@@ -111,4 +54,156 @@ test("Починка восстанавливает минимум после у
       assert.equal(r.answers.includes(k), isBest);
     }
   }
+});
+const { constrained, exchange, dsu, cost, degree, loom } = require("../engine");
+function finish(s) {
+  const { mode, g } = s;
+  function apply(k, take = true) {
+    assert.equal(act(s, k, take).ok, true);
+  }
+  if (mode === "S") {
+    while (!state(s).win) {
+      const move = exchange(g, s.ids);
+      assert.ok(move);
+      const start = state(s).spent;
+      apply(move.k);
+      apply(move.out);
+      assert.equal(state(s).d.count, 1);
+      assert.ok(state(s).spent < start);
+    }
+  } else if (["K", "P"].includes(mode)) {
+    for (const { k, take } of solve(g, mode).steps) apply(k, take);
+  } else {
+    const optimum = constrained(g, s.limits, s.fixed, s.blocked);
+    for (const k of optimum.ids.slice().reverse())
+      if (!s.fixed.includes(k)) apply(k);
+  }
+  assert.equal(state(s).win, true);
+  assert.equal(state(s).stars, 3);
+  assert.equal(s.ids.length, g.n - 1);
+  return s.ids;
+}
+for (const g of levels)
+  test(g.name, () => {
+    const expected = brute(g);
+    for (const method of ["K", "P"])
+      assert.equal(solve(g, method).cost, expected);
+    for (const first of g.mode === "B" ? ["K", "P"] : [g.mode]) {
+      let tree;
+      for (const m of g.stages) {
+        const mode =
+          m === "B" ? first : m === "O" ? (first === "K" ? "P" : "K") : m;
+        const s = begin(g, mode, tree);
+        if (mode === "R") {
+          assert.ok(s.blocked.every((k) => tree.includes(k)));
+          assert.ok(s.fixed.every((k) => tree.includes(k)));
+          assert.equal(
+            s.best,
+            brute({ ...g, e: g.e.filter((_, k) => !s.blocked.includes(k)) }),
+          );
+        }
+        if (mode === "L") {
+          assert.ok(s.best > expected);
+          assert.equal(s.best, bruteLeaves(g, s.limits));
+        }
+        tree = finish(s);
+      }
+    }
+  });
+// Удаляем хрупкие листья. Остаток обязан быть деревом, каждый лист
+// соединён с ним своим самым дешёвым швом.
+function bruteLeaves(g, limits) {
+  const stable = Array.from({ length: g.n }, (_, i) => i).filter(
+    (v) => !limits.some(([u]) => u === v),
+  );
+  const e = g.e
+    .filter((x) => stable.includes(x.a) && stable.includes(x.b))
+    .map((x) => ({ a: stable.indexOf(x.a), b: stable.indexOf(x.b), w: x.w }));
+  const rest = brute({ n: stable.length, e });
+  return limits.reduce(
+    (n, [v]) =>
+      n +
+      Math.min(
+        ...g.e
+          .filter(
+            ({ a, b }) =>
+              (a === v && stable.includes(b)) ||
+              (b === v && stable.includes(a)),
+          )
+          .map((x) => x.w),
+      ),
+    rest,
+  );
+}
+test("Оптимальный итог и порядок алгоритма различаются", () => {
+  const s = begin(levels[1], "F");
+  for (const k of [0, 3, 1]) assert.ok(act(s, k).ok);
+  assert.equal(state(s).stars, 3);
+  const k = begin(levels[1], "K");
+  assert.match(act(k, 0).reason, /другой порядок/);
+  assert.equal(k.log.length, 0);
+  assert.ok(act(k, 1).ok);
+});
+test("Цикл требует явного пропуска", () => {
+  const s = begin(levels[3], "K");
+  act(s, 0);
+  act(s, 1);
+  assert.equal(act(s, 2).ok, false);
+  assert.equal(act(s, 2, false).ok, true);
+  assert.equal(state(s).spent, 3);
+  undo(s);
+  assert.deepEqual(s.skipped, []);
+});
+test("При равенстве цен допустимы другие деревья", () => {
+  const s = begin(levels[5], "K");
+  for (const k of [6, 7, 0, 3]) assert.ok(act(s, k).ok);
+  for (const k of [1, 4]) assert.ok(act(s, k, false).ok);
+  assert.ok(act(s, 5).ok);
+  assert.ok(state(s).win);
+});
+test("Прим сравнивает все выходы, а не все рёбра", () => {
+  const s = begin(levels[7], "P");
+  assert.match(act(s, 1).reason, /темноте/);
+  assert.ok(!act(s, 0, false).ok);
+  assert.ok(act(s, 0).ok);
+  assert.ok(act(s, 1).ok);
+  assert.ok(!act(s, 4).ok);
+});
+test("Обмен не может разорвать дерево и допускает отмену", () => {
+  const s = begin(levels[12], "S"),
+    tree = s.ids.slice(),
+    m = exchange(s.g, tree);
+  act(s, m.k);
+  assert.equal(state(s).win, false);
+  assert.ok(!act(s, m.k).ok);
+  undo(s);
+  assert.equal(s.pending, null);
+  act(s, m.k);
+  act(s, m.out);
+  undo(s);
+  assert.deepEqual(s.ids, tree);
+});
+test("Хрупкий лоскут нельзя превратить в транзитный", () => {
+  const s = begin(levels[4], "L");
+  assert.ok(act(s, 0).ok);
+  assert.ok(!act(s, 1).ok);
+  assert.ok(act(s, 0).ok);
+  assert.equal(s.ids.length, 0);
+});
+test("Починка сохраняет уцелевшую часть и исключает разрывы", () => {
+  const s = begin(levels[13], "R");
+  assert.equal(s.blocked.length, 4);
+  for (const k of [...s.fixed, ...s.blocked]) assert.ok(!act(s, k).ok);
+  finish(s);
+});
+test("Поля мастерской разрешимы во всех режимах", () => {
+  for (let seed = 1; seed <= 20; seed++)
+    for (const n of [6, 7, 8, 10, 12]) {
+      const g = {
+        ...(n >= 8 ? loom(n, seed) : graph(n, seed)),
+        i: -1,
+        root: seed % n,
+      };
+      for (const mode of "KPFLSR") finish(begin(g, mode));
+    }
 });

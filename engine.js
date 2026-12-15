@@ -22,7 +22,7 @@ const Eclipse = (() => {
     "Распространение света",
     "Изнанка затмения",
   ];
-  const alphabet = "ABCDEFGH";
+  const alphabet = "ABCDEFGHIJKL";
   function rng(seed) {
     return () => {
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -62,29 +62,61 @@ const Eclipse = (() => {
       })),
     };
   }
-  const boards = [
-    preset(3, "AB1 BC2 AC4"),
-    preset(4, "AB3 BC1 CD4 AD2 AC5"),
-    preset(5, "AB1 BC4 CD2 DE3 AE6 BD5 BE2"),
-    preset(5, "AB1 BC2 AC3 CD4 DE5 AE8"),
-    preset(6, "AB1 BC2 CD7 DE1 EF2 AF6 AC3 DF3 CF5"),
-    preset(6, "AB2 BC2 CD4 DE2 EF2 AF4 AC2 DF2 AD6"),
-    graph(7, 122),
-    preset(4, "AB2 BC1 CD3 AD6 AC5"),
-    preset(5, "AB4 BC1 CD2 DE2 AE5 AC6 CE1"),
-    graph(6, 419),
-    graph(7, 152),
-    preset(6, "AB5 BC1 CD3 DE2 EF6 AF4 AC5 DF3 CF7"),
-    graph(7, 223),
-    graph(8, 581),
+  // Два кольца со сдвигом на полшага. У каждого узла четыре соседа.
+  function loom(n, seed) {
+    const r = rng(seed),
+      half = n / 2,
+      e = [],
+      points = [];
+    for (let i = 0; i < n; i++) {
+      const inner = i >= half,
+        angle = (2 * Math.PI * (i + (inner ? 0.5 : 0))) / half;
+      const radius = inner ? 96 : 201;
+      points.push([
+        250 + radius * Math.sin(angle),
+        250 - radius * Math.cos(angle),
+      ]);
+    }
+    const add = (a, b) =>
+      e.push({
+        a: Math.min(a, b),
+        b: Math.max(a, b),
+        w: 1 + Math.floor(r() * 12),
+      });
+    for (let i = 0; i < half; i++) {
+      const next = (i + 1) % half;
+      add(i, next);
+      add(half + i, half + next);
+      add(i, i + half);
+      add(next, i + half);
+    }
+    return { n, e, points };
+  }
+  // F свободная сборка, K и P алгоритмы, S обмен, R обрыв, L ограничение степени.
+  const campaign = [
+    [preset(3, "AB1 BC2 AC4"), "F"],
+    [preset(4, "AB3 BC1 CD4 AD2 AC5"), "KF"],
+    [preset(5, "AB1 BC4 CD2 DE3 AE6 BD5 BE2"), "KS"],
+    [preset(5, "AB1 BC2 AC3 CD4 DE5 AE8"), "KR"],
+    [preset(6, "AB1 BC2 CD7 DE1 EF2 AF6 AC3 DF3 CF5"), "KL"],
+    [preset(6, "AB2 BC2 CD4 DE2 EF2 AF4 AC2 DF2 AD6"), "KSR"],
+    [loom(8, 122), "KRL"],
+    [preset(4, "AB2 BC1 CD3 AD6 AC5"), "P"],
+    [preset(5, "AB4 BC1 CD2 DE2 AE5 AC6 CE1"), "PS"],
+    [loom(8, 419), "PRL", 2],
+    [loom(10, 152), "PSR", 4],
+    [loom(10, 101), "BOL", 0],
+    [loom(12, 223), "BRSL", 3],
+    [loom(12, 581), "BORSL", 6],
   ];
-  const levels = boards.map((board, i) => ({
+  const levels = campaign.map(([board, stages, root = 0], i) => ({
     ...board,
+    stages,
+    root,
     i,
     name: names[i],
+    mode: stages[0],
     chapter: i < 3 ? 0 : i < 7 ? 1 : i < 11 ? 2 : 3,
-    mode: i < 7 ? "K" : i < 11 ? "P" : "B",
-    root: [9, 10, 12].includes(i) ? [2, 4, 3][[9, 10, 12].indexOf(i)] : 0,
   }));
   function dsu(g, ids) {
     const p = Array.from({ length: g.n }, (_, i) => i);
@@ -153,91 +185,326 @@ const Eclipse = (() => {
     const pool = varied.length ? varied : cuts;
     return pool[seed % pool.length];
   }
-  function begin(g, mode = g.mode) {
-    if (!["K", "P"].includes(mode)) throw Error("Выбери способ вышивания");
-    const best = solve(g).cost;
+  const edgeName = (g, k) => alphabet[g.e[k].a] + alphabet[g.e[k].b];
+  function path(g, ids, k) {
+    const { a, b } = g.e[k];
+    const paths = new Map([[a, []]]);
+    for (const [x, route] of paths) {
+      if (x === b) return route;
+      for (const j of ids) {
+        const e = g.e[j];
+        const y = e.a === x ? e.b : e.b === x ? e.a : null;
+        if (y !== null && !paths.has(y)) paths.set(y, [...route, j]);
+      }
+    }
+    return [];
+  }
+  function degree(g, ids, v) {
+    return ids.filter((k) => g.e[k].a === v || g.e[k].b === v).length;
+  }
+  // Перебираем допустимые наборы швов только у хрупких вершин.
+  // Каждый набор задаёт обычную задачу на дополнение леса.
+  function constrained(g, limits = [], initial = [], blocked = []) {
+    if (dsu(g, initial).count !== g.n - initial.length)
+      return { cost: Infinity, ids: [] };
+    const incident = g.e
+      .map((_, k) => k)
+      .filter(
+        (k) =>
+          !initial.includes(k) &&
+          !blocked.includes(k) &&
+          limits.some(([v]) => degree(g, [k], v)),
+      );
+    let best = { cost: Infinity, ids: [] };
+    function enumerate(j, forced, denied) {
+      if (limits.some(([v, max]) => degree(g, forced, v) > max)) return;
+      if (j === incident.length) {
+        if (dsu(g, forced).count !== g.n - forced.length) return;
+        const s = solve(g, "K", forced, denied);
+        if (s.cost < best.cost) best = s;
+        return;
+      }
+      const k = incident[j];
+      enumerate(j + 1, [...forced, k], denied);
+      enumerate(j + 1, forced, [...denied, k]);
+    }
+    enumerate(0, initial, blocked);
+    return best;
+  }
+  function limitsFor(g) {
+    const tree = solve(g).ids;
+    const hubs = Array.from({ length: g.n }, (_, v) => v).sort(
+      (a, b) => degree(g, tree, b) - degree(g, tree, a),
+    );
+    let limits = [];
+    for (const v of hubs) {
+      if (degree(g, tree, v) < 2) break;
+      const next = [...limits, [v, 1]];
+      if (isFinite(constrained(g, next).cost)) limits = next;
+      if (limits.length === (g.i >= 9 ? 2 : 1)) break;
+    }
+    return limits;
+  }
+  // Буря разрушает часть дерева игрока. Остальные стежки закреплены.
+  function fracture(g, tree, n) {
+    let best;
+    function visit(i, cuts) {
+      if (cuts.length === n) {
+        const fixed = tree.filter((k) => !cuts.includes(k));
+        const s = solve(g, "K", fixed, cuts);
+        if (!Number.isFinite(s.cost)) return;
+        const d = dsu(g, fixed);
+        const choices = g.e.filter(
+          ({ a, b }, k) => !cuts.includes(k) && d.find(a) !== d.find(b),
+        ).length;
+        const score = choices * 100 + s.cost;
+        if (!best || score > best.score) best = { fixed, blocked: cuts, score };
+        return;
+      }
+      for (let j = i; j <= tree.length - n + cuts.length; j++)
+        visit(j + 1, [...cuts, tree[j]]);
+    }
+    visit(0, []);
+    return best || (n > 1 ? fracture(g, tree, n - 1) : null);
+  }
+  // Самый выгодный обмен в дереве. У оптимального дерева улучшений нет.
+  function exchange(g, ids) {
+    let best = null;
+    g.e.forEach((e, k) => {
+      if (ids.includes(k)) return;
+      for (const out of path(g, ids, k)) {
+        const saving = g.e[out].w - e.w;
+        if (saving > 0 && (!best || saving > best.saving))
+          best = { k, out, saving };
+      }
+    });
+    return best;
+  }
+  function tangled(g) {
+    const reverse = { ...g, e: g.e.map((e) => ({ ...e, w: 20 - e.w })) };
+    return solve(reverse).ids;
+  }
+  function begin(g, mode = g.mode, previous) {
+    let fixed = [],
+      blocked = [],
+      limits = [],
+      ids = [];
+    if (mode === "S") ids = tangled(g);
+    if (mode === "R") {
+      const broken = fracture(
+        g,
+        previous || solve(g).ids,
+        g.n < 6 ? 1 : g.n < 10 ? 2 : g.n < 12 ? 3 : 4,
+      );
+      fixed = broken.fixed;
+      blocked = broken.blocked;
+      ids = [...fixed];
+    }
+    if (mode === "L") limits = limitsFor(g);
+    const best = constrained(g, limits, fixed, blocked).cost;
     return {
       g,
       mode,
+      fixed,
+      blocked,
+      limits,
       best,
-      budget: best + (g.i < 0 || g.i >= 11 ? 0 : g.i < 3 ? 1 : 2),
+      ids,
+      skipped: [],
       log: [],
       hints: 0,
       undos: 0,
+      mistakes: 0,
+      pending: null,
     };
   }
   function state(s) {
-    const { g, mode, log, budget, best } = s;
-    const chosen = log.filter((x) => x.take).map((x) => x.k),
-      skipped = log.filter((x) => !x.take).map((x) => x.k);
-    const d = dsu(g, chosen),
-      spent = cost(g, chosen),
-      available = options(g, mode, chosen, skipped);
-    const errors = log.filter((x) => !x.correct).length;
-    const cycle = chosen.length > g.n - d.count;
-    const minCost = cycle ? Infinity : solve(g, "K", chosen, skipped).cost;
-    let fail = cycle
-      ? "Этот шов замыкает цикл. Оба лоскута уже связаны. Отмени ход и пропусти шов."
-      : !Number.isFinite(minCost)
-        ? "После пропуска часть лоскутов отрезана. Отмени ход."
-        : minCost > budget
-          ? "Не хватит нити. Теперь нужно хотя бы " +
-            minCost +
-            ", а запас всего " +
-            budget +
-            ". Отмени ход."
-          : g.i >= 11 && errors
-            ? "В финале важен порядок ходов. " +
-              log.at(-1).reason +
-              " Отмени ход."
-            : "";
+    const { g, ids, skipped, blocked, mode, best } = s;
+    const d = dsu(g, ids),
+      spent = cost(g, ids);
+    const available = options(
+      g,
+      mode === "P" ? "P" : "K",
+      ids,
+      skipped.concat(blocked),
+    );
     const win =
-      !fail && d.count === 1 && chosen.length === g.n - 1 && spent <= budget;
+      d.count === 1 &&
+      ids.length === g.n - 1 &&
+      spent === best &&
+      s.pending === null;
+    const full = d.count === 1 && !win && mode !== "S";
     const stars = win
-      ? 1 +
-        Number(spent === best) +
-        Number(spent === best && !errors && !s.hints && !s.undos)
+      ? 3 - Number(!!(s.mistakes || s.undos || s.hints)) - Number(s.hints > 0)
       : 0;
-    return { chosen, skipped, d, available, errors, spent, fail, win, stars };
+    return {
+      d,
+      spent,
+      available,
+      win,
+      full,
+      stars,
+      chosen: ids,
+      skipped: skipped.concat(blocked),
+    };
   }
-  function act(s, k, take) {
-    const { available, d, fail, win } = state(s);
-    if (fail || win || !available.includes(k) || (!take && s.mode === "P"))
-      return false;
-    const e = s.g.e[k],
-      min = s.g.e[available[0]].w,
-      cycle = d.find(e.a) === d.find(e.b);
-    const reason =
-      take && cycle
-        ? "Этот шов замыкает цикл."
-        : !take && !cycle
-          ? "Шов соединяет разные группы."
-          : e.w > min
-            ? "Был доступен шов дешевле (" + min + ")."
-            : take
-              ? "Минимальный шов соединяет две группы."
-              : "Пропуск сохраняет нить и не создаёт цикл.";
-    s.log.push({ k, take, correct: e.w === min && take !== cycle, reason });
-    return true;
+  function act(s, k, take = true) {
+    const { g, ids, mode, limits, pending } = s;
+    const { available, d, win } = state(s);
+    const e = g.e[k];
+    const reject = (reason) => ({ ok: false, reason });
+    if (!e || win || s.blocked.includes(k) || s.fixed.includes(k))
+      return reject("Этот шов закреплён или недоступен.");
+    const name = edgeName(g, k);
+    const remember = (reason, kind, extra = {}) => {
+      s.log.push({
+        k,
+        kind,
+        reason,
+        before: [...ids],
+        passes: [...s.skipped],
+        ...extra,
+      });
+      return { ok: true, reason };
+    };
+    if (mode === "S") {
+      if (pending === null) {
+        if (ids.includes(k))
+          return reject(
+            "Начни с пунктирного шва. Золотые швы уже входят в дерево.",
+          );
+        const cycle = path(g, ids, k);
+        if (!cycle.some((j) => g.e[j].w > e.w))
+          return reject(
+            "В этом цикле нет шва дороже " + e.w + ". Обмен не сэкономит нить.",
+          );
+        s.pending = k;
+        return {
+          ok: true,
+          reason:
+            "Добавлен " +
+            name +
+            ". Сними более дорогой золотой шов на пути между " +
+            name[0] +
+            " и " +
+            name[1] +
+            ".",
+        };
+      }
+      if (!path(g, ids, pending).includes(k))
+        return reject(
+          "Этот шов вне цикла. Если убрать его, часть полотна отделится.",
+        );
+      const saving = e.w - g.e[pending].w;
+      if (saving <= 0)
+        return reject("Для экономии сними шов дороже " + g.e[pending].w + ".");
+      const result = remember(
+        "Экономия " + saving + " ед. Дерево осталось связным.",
+        "обмен",
+        { added: pending },
+      );
+      s.ids = ids.filter((j) => j !== k).concat(pending);
+      s.pending = null;
+      return result;
+    }
+    const method = mode === "K" || mode === "P";
+    if (ids.includes(k) && !method) {
+      const result = remember("Шов снят. Нить вернулась в запас.", "снять");
+      s.ids = ids.filter((j) => j !== k);
+      return result;
+    }
+    if (!available.includes(k)) {
+      if (mode === "P")
+        return reject(
+          d.find(e.a) === d.find(e.b)
+            ? "Оба конца уже освещены. Выбери выход из света к тёмному лоскуту."
+            : "Оба конца в темноте. Сначала подведи свет к одному из них.",
+        );
+      return reject("Этот шов уже рассмотрен.");
+    }
+    const cycle = d.find(e.a) === d.find(e.b);
+    if (method && e.w > g.e[available[0]].w) {
+      const cheap = available[0];
+      return reject(
+        (mode === "K"
+          ? "Краскал сравнивает все оставшиеся швы. "
+          : "Прим сравнивает все выходы из света. ") +
+          edgeName(g, cheap) +
+          " стоит " +
+          g.e[cheap].w +
+          ", а " +
+          name +
+          " стоит " +
+          e.w +
+          ". Даже при том же итоге это другой порядок.",
+      );
+    }
+    if (!take) {
+      if (mode !== "K" || !cycle)
+        return reject(
+          "Между лоскутами ещё нет пути. Краскал пропускает только циклы.",
+        );
+      const result = remember(
+        "Путь уже есть. Пропуск сохранил " + e.w + " ед. нити.",
+        "пропустить",
+      );
+      s.skipped.push(k);
+      return result;
+    }
+    if (cycle)
+      return reject(
+        "Уже есть путь через " +
+          path(g, ids, k)
+            .map((j) => edgeName(g, j))
+            .join(", ") +
+          ". " +
+          (mode === "K" ? "Выбери «Пропустить»." : "Новый шов замкнёт цикл."),
+      );
+    const violation = limits.find(([v, n]) => degree(g, [...ids, k], v) > n);
+    if (violation)
+      return reject(
+        "Лоскут " +
+          alphabet[violation[0]] +
+          " выдержит только один шов. Сними прежний шов или найди обход.",
+      );
+    const result = remember(
+      name + " соединяет две группы. Расход " + e.w + " ед.",
+      "сшить",
+    );
+    s.ids.push(k);
+    return result;
   }
   function undo(s) {
-    if (!s.log.length || state(s).win) return false;
-    s.log.pop();
+    if (s.pending !== null) {
+      s.pending = null;
+      return true;
+    }
+    const last = s.log.pop();
+    if (!last) return false;
+    s.ids = last.before;
+    s.skipped = last.passes;
     s.undos++;
     return true;
   }
   return {
-    repairPuzzle,
     levels,
     chapters,
     alphabet,
     graph,
+    loom,
     dsu,
     solve,
     begin,
     state,
     act,
     undo,
+    repairPuzzle,
+    degree,
+    edgeName,
+    constrained,
+    exchange,
+    path,
+    cost,
   };
 })();
 if (typeof module !== "undefined") module.exports = Eclipse;

@@ -597,16 +597,313 @@ dialog::backdrop {
       opacity: 0;
     }
   }
-  .thread.sewn {
-    animation: glow 0.55s ease-out;
-  }
-  @keyframes glow {
-    from {
-      stroke: #fffbdc;
-      stroke-width: 10;
-    }
-  }
 }
 .options.challenge {
   margin-top: 20px;
+}
+/* На всём отрезке действует та же команда, что и на цене. */
+.hoop {
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.hit {
+  stroke: transparent;
+  fill: none;
+  stroke-width: 25;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+.thread {
+  pointer-events: none;
+}
+.node {
+  pointer-events: none;
+}
+.thread.dim {
+  opacity: 0.65;
+}
+.edge.dim {
+  opacity: 0.7;
+}
+.compact .node text {
+  font-size: 21px;
+}
+.compact .edge text {
+  font-size: 18px;
+}
+.compact .hit {
+  stroke-width: 22;
+}
+.thread.ring {
+  stroke: #ffa989;
+  stroke-dasharray: 6 3;
+}
+.thread.proposed {
+  stroke: #75ffef;
+  stroke-width: 6;
+  stroke-dasharray: none;
+}
+.edge.proposed .price {
+  stroke: #75ffef;
+  stroke-width: 4;
+}
+.edge.guided .price,
+.edge.selected .price {
+  stroke: #72f5d9;
+  stroke-width: 4;
+}
+.edge.guided .price {
+  filter: drop-shadow(0 0 7px #69ffe1);
+}
+.thread.guided {
+  stroke: #72f5d9;
+  stroke-width: 5;
+}
+.edge.wrong .price {
+  stroke: #ff936f;
+  stroke-width: 4;
+}
+.thread.wrong {
+  stroke: #ff936f;
+}
+.edge.selected,
+.thread.selected {
+  opacity: 1;
+}
+.thread.selected {
+  stroke: #75ffef;
+  stroke-width: 6;
+}
+.edge:focus-visible .price {
+  stroke: #fff;
+  stroke-width: 4;
+}
+.phase {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 7px;
+}
+.phase span {
+  flex: 1;
+  max-width: 30px;
+  height: 4px;
+  border-radius: 3px;
+  background: #405572;
+}
+.phase .past {
+  background: var(--gold);
+}
+.phase .now {
+  background: #98f0dd;
+}
+.phase small {
+  font-size: 11px;
+  color: var(--muted);
+  margin-left: 6px;
+  text-transform: none;
+  letter-spacing: 0.08em;
+}
+.mission .msg {
+  padding: 12px 15px;
+  background: #06182e96;
+  border-left: 2px solid currentColor;
+  min-height: 75px;
+  margin: 12px 0;
+  line-height: 1.45;
+}
+.mission .tip {
+  margin: 14px 0;
+  min-height: 0;
+}
+.mission h2 {
+  font-size: clamp(30px, 3vw, 40px);
+}
+.mission .resources {
+  margin-top: 16px;
+  font-size: 15px;
+}
+.controls.mission {
+  padding: clamp(20px, 2.3vw, 32px);
+}
+.tools {
+  flex-wrap: wrap;
+}
+.advance {
+  width: 100%;
+  margin-top: 8px;
+}
+.tile small {
+  display: block;
+  text-transform: none;
+  font-size: 12px;
+  color: #c1d2e4;
+  letter-spacing: 0;
+}
+.tile span:last-child {
+  white-space: nowrap;
+}
+.training {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 16px;
+}
+.training button {
+  padding: 10px 4px;
+}
+dialog h3 {
+  margin: 22px 0 8px;
+  color: var(--gold);
+}
+.links button {
+  padding: 7px 8px;
+}
+.links {
+  margin-left: -8px;
+}
+@media (min-width: 821px) {
+  .game {
+    align-items: start;
+    padding-top: max(12px, calc((100svh - 130px - min(74vh, 555px)) / 2));
+  }
+  .controls.mission {
+    margin-top: 0;
+  }
+}
+@media (max-width: 820px) {
+  .controls.mission {
+    padding: 15px;
+  }
+  .mission .msg {
+    margin: 7px 0;
+    padding: 8px 10px;
+    min-height: 58px;
+  }
+  .mission .resources {
+    margin-top: 8px;
+  }
+  .mission .tip {
+    margin: 9px 0;
+  }
+  .game {
+    margin-top: 16px;
+    gap: 18px;
+  }
+  .hoop.compact {
+    width: min(98%, 52svh);
+  }
+  .links {
+    margin: 0;
+    flex-wrap: wrap;
+  }
+  .links button {
+    font-size: 14px;
+    padding: 7px 6px;
+  }
+  .mission .tools button {
+    padding: 8px 6px;
+    font-size: 14px;
+  }
+}
+@media (max-width: 370px) {
+  .links button {
+    font-size: 13px;
+    padding: 5px 4px;
+  }
+  .mission .resources {
+    font-size: 13px;
+  }
+  .controls.mission {
+    padding: 12px;
+  }
+  .mission .tools button {
+    font-size: 13px;
+  }
+}
+.mission .explanation {
+  color: #b1e5eb;
+  font-size: 15px;
+  border-color: #395774;
+  background: transparent;
+  padding: 10px 7px;
+}
+.mission .actions {
+  margin-top: 10px;
+}
+.mission #skip {
+  flex: 0.85;
+  padding: 10px 9px;
+}
+.mission .resources {
+  gap: 6px;
+  flex-wrap: wrap;
+}
+#triangle svg {
+  display: block;
+  width: min(100%, 315px);
+  margin: auto;
+  font: bold 19px Georgia;
+  text-anchor: middle;
+}
+.examples {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  margin: 6px 0 16px;
+}
+.examples button[aria-pressed="true"] {
+  background: #8dded2;
+  color: #081628;
+}
+#explain {
+  font-size: 15px;
+  min-height: 167px;
+}
+#order h3 {
+  margin-top: 5px;
+}
+#order .primary {
+  width: 100%;
+}
+@media (max-width: 520px) {
+  .mission .actions button {
+    font-size: 14px;
+  }
+  .mission .explanation {
+    padding: 8px 3px;
+  }
+  #order {
+    padding: 19px;
+  }
+  #triangle svg {
+    max-width: 242px;
+  }
+  .examples button {
+    padding: 8px 15px;
+  }
+}
+
+.chapter-note {
+  font-size: 15px;
+  color: var(--muted);
+}
+.examples button[aria-pressed="true"]:enabled:hover {
+  color: var(--ink);
+  background: #a5f4eb;
+}
+.mission .actions .explanation:hover {
+  background: #1c3b52;
+}
+.compact .node text {
+  pointer-events: none;
+}
+@media (max-width: 600px) {
+  .phase small {
+    font-size: 11px;
+  }
+  .tools button {
+    touch-action: manipulation;
+  }
 }
