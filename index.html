@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#07152a" />
+    <title>Изнанка затмения</title>
+    <link rel="stylesheet" href="style.css" />
+    <link rel="preload" as="image" href="assets/night.jpg" />
+  </head>
+  <body>
+    <header>
+      <button class="brand" onclick="home()">☾ &nbsp; Изнанка затмения</button>
+      <nav aria-label="Разделы">
+        <button onclick="atlas()">Карта</button
+        ><button onclick="album()">Альбом</button
+        ><button onclick="workshop()">Мастерская</button
+        ><button onclick="rules()" aria-label="Как играть">?</button>
+      </nav>
+    </header>
+    <main id="view" tabindex="-1"></main>
+    <dialog id="help">
+      <form method="dialog">
+        <button class="close" aria-label="Закрыть">×</button>
+        <h2>Как играть</h2>
+        <p>
+          Точки с буквами обозначают лоскуты. Число на шве показывает, сколько
+          нити уйдёт на стежок. Нажми на число и выбери действие. Соедини все
+          лоскуты без циклов до того, как закончится нить.
+        </p>
+        <p>
+          <b>Краскал.</b> Рассматривай швы от самых дешёвых к дорогим. Если
+          между двумя лоскутами уже есть путь по золотой нити, пропусти шов.
+          Иначе сшей лоскуты. Один цвет означает одну группу.
+        </p>
+        <p>
+          <b>Прим.</b> Начни с золотого лоскута. Выбирай самый дешёвый шов между
+          золотым и тёмным лоскутом. После каждого хода сравнивай все швы на
+          границе света.
+        </p>
+        <p>
+          При равной цене подойдёт любой из минимальных доступных швов. В
+          четвёртой главе каждый ход должен соответствовать выбранному
+          алгоритму.
+        </p>
+        <p>
+          <b>★</b> За связное полотно в пределах запаса. <b>★★</b> За
+          минимальный расход. <b>★★★</b> За минимум без ошибок, подсказок и
+          отмен.
+        </p>
+        <button class="primary">Понятно</button>
+      </form>
+    </dialog>
+    <script src="engine.js"></script>
+    <script src="game.js"></script>
+  </body>
+</html>
