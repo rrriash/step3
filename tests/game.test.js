@@ -55,7 +55,7 @@ test("Починка восстанавливает минимум после у
     }
   }
 });
-const { constrained, exchange, dsu, cost, degree, loom } = require("../engine");
+const { optimum, exchange, dsu, cost, degree, practice } = require("../engine");
 function finish(s) {
   const { mode, g } = s;
   function apply(k, take = true) {
@@ -74,13 +74,21 @@ function finish(s) {
   } else if (["K", "P"].includes(mode)) {
     for (const { k, take } of solve(g, mode).steps) apply(k, take);
   } else {
-    const optimum = constrained(g, s.limits, s.fixed, s.blocked);
-    for (const k of optimum.ids.slice().reverse())
+    const solution = optimum(s);
+    for (const k of solution.ids.slice().reverse())
       if (!s.fixed.includes(k)) apply(k);
   }
   assert.equal(state(s).win, true);
   assert.equal(state(s).stars, 3);
-  assert.equal(s.ids.length, g.n - 1);
+  if (mode === "D") {
+    const d = dsu(g, s.ids);
+    assert.equal(d.count, g.marks.length);
+    assert.equal(new Set(g.marks.map(d.find)).size, g.marks.length);
+  } else if (mode === "Q") {
+    const d = dsu(g, s.ids);
+    assert.equal(new Set(g.marks.map(d.find)).size, 1);
+    if (g.i >= 0) assert.ok(s.ids.length < g.n - 1);
+  } else assert.equal(s.ids.length, g.n - 1);
   return s.ids;
 }
 for (const g of levels)
@@ -199,11 +207,145 @@ test("Починка сохраняет уцелевшую часть и иск�
 test("Поля мастерской разрешимы во всех режимах", () => {
   for (let seed = 1; seed <= 20; seed++)
     for (const n of [6, 7, 8, 10, 12]) {
-      const g = {
-        ...(n >= 8 ? loom(n, seed) : graph(n, seed)),
-        i: -1,
-        root: seed % n,
-      };
-      for (const mode of "KPFLSR") finish(begin(g, mode));
+      for (const mode of "KPFLSRDQT")
+        finish(begin(practice(n, seed, mode), mode));
     }
+});
+
+test("У каждого из 50 уровней свой граф, награда и место в главе", () => {
+  const { chapters } = require("../engine");
+  assert.equal(levels.length, 50);
+  assert.equal(new Set(levels.map((g) => JSON.stringify(g.e))).size, 50);
+  assert.equal(new Set(levels.map((g) => g.name)).size, 50);
+  assert.equal(
+    levels.reduce((n, g) => n + g.stages.length, 0),
+    111,
+  );
+  for (const g of levels) {
+    assert.ok(chapters[g.chapter]);
+    if (g.i >= 14) assert.ok(g.story);
+  }
+});
+
+// Независимая проверка леса через стягивание всех маяков в одну вершину.
+function merged(g) {
+  const rest = Array.from({ length: g.n }, (_, i) => i).filter(
+    (i) => !g.marks.includes(i),
+  );
+  const index = (v) => rest.indexOf(v) + 1;
+  const e = g.e
+    .map(({ a, b, w }) => ({ a: index(a), b: index(b), w }))
+    .filter((x) => x.a !== x.b);
+  return brute({ n: rest.length + 1, e });
+}
+
+// Стоимость пути по подмножествам посещённых лоскутов и последней вершине.
+function route(g) {
+  const [a, b] = g.marks;
+  const dp = Array.from({ length: 1 << g.n }, () => Array(g.n).fill(Infinity));
+  dp[1 << a][a] = 0;
+  for (let mask = 1; mask < dp.length; mask++) {
+    for (const { a: u, b: v, w } of g.e) {
+      if (!(mask & (1 << v)))
+        dp[mask | (1 << v)][v] = Math.min(
+          dp[mask | (1 << v)][v],
+          dp[mask][u] + w,
+        );
+      if (!(mask & (1 << u)))
+        dp[mask | (1 << u)][u] = Math.min(
+          dp[mask | (1 << u)][u],
+          dp[mask][v] + w,
+        );
+    }
+  }
+  return dp.at(-1)[b];
+}
+
+// Минимум для подмножества звёзд с заданным корнем.
+// Сливаем поддеревья у корня и переносим корень по кратчайшим путям.
+function starCost(g) {
+  const n = g.n;
+  const dist = Array.from({ length: n }, (_, i) =>
+    Array.from({ length: n }, (_, j) => (i === j ? 0 : Infinity)),
+  );
+  for (const { a, b, w } of g.e) dist[a][b] = dist[b][a] = w;
+  for (let k = 0; k < n; k++)
+    for (let i = 0; i < n; i++)
+      for (let j = 0; j < n; j++)
+        dist[i][j] = Math.min(dist[i][j], dist[i][k] + dist[k][j]);
+  const dp = Array.from({ length: 1 << g.marks.length }, () =>
+    Array(n).fill(Infinity),
+  );
+  g.marks.forEach((v, i) => (dp[1 << i] = dist[v].slice()));
+  for (let mask = 1; mask < dp.length; mask++) {
+    for (let left = (mask - 1) & mask; left; left = (left - 1) & mask)
+      for (let v = 0; v < n; v++)
+        dp[mask][v] = Math.min(dp[mask][v], dp[left][v] + dp[mask ^ left][v]);
+    const prev = dp[mask].slice();
+    for (let u = 0; u < n; u++)
+      for (let v = 0; v < n; v++)
+        dp[mask][v] = Math.min(dp[mask][v], prev[u] + dist[u][v]);
+  }
+  return Math.min(...dp.at(-1));
+}
+for (const [mode, check] of Object.entries({
+  D: merged,
+  Q: starCost,
+  T: route,
+})) {
+  test(
+    "Точный минимум и подсказки для режима " +
+      { D: "Маяки", Q: "Созвездие", T: "Одна нить" }[mode],
+    () => {
+      for (const g of levels.filter((l) => l.stages.includes(mode))) {
+        const s = begin(g, mode),
+          target = check(g);
+        assert.equal(s.best, target, g.name);
+        assert.ok(Number.isFinite(target));
+        const plan = optimum(s).ids;
+        for (const k of plan) {
+          assert.ok(act(s, k).ok);
+          assert.equal(optimum(s, s.ids).cost, target);
+        }
+        assert.ok(state(s).win);
+        assert.ok(undo(s));
+        assert.ok(!state(s).win);
+        assert.ok(act(s, plan.at(-1)).ok);
+        assert.ok(state(s).win);
+      }
+    },
+  );
+}
+test("Маяки остаются раздельными, а путь нельзя замкнуть до последнего лоскута", () => {
+  const g = {
+    n: 4,
+    marks: [0, 2],
+    e: [
+      [0, 1],
+      [1, 2],
+      [2, 3],
+      [0, 3],
+      [1, 3],
+    ].map(([a, b]) => ({ a, b, w: 1 })),
+  };
+  for (const mode of ["D", "T"]) {
+    const s = begin(g, mode);
+    assert.ok(act(s, 0).ok);
+    assert.ok(!act(s, 1).ok);
+    assert.deepEqual(s.ids, [0]);
+    assert.ok(act(s, 2).ok);
+    if (mode === "T") {
+      assert.ok(!act(s, 3).ok);
+      assert.ok(act(s, 4).ok);
+    }
+    assert.ok(state(s).win);
+  }
+  for (const ids of [
+    [0, 1],
+    [3, 2],
+  ]) {
+    const s = begin(g, "Q");
+    for (const k of ids) assert.ok(act(s, k).ok);
+    assert.ok(state(s).win);
+  }
 });

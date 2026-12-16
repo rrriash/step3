@@ -24,12 +24,12 @@ body:before {
   z-index: -1;
   background:
     linear-gradient(#04142bea, #05142bf5 70%, #07152acd),
-    url(assets/night.jpg) center/cover;
+    url(assets/night.jpg) center/cover no-repeat;
 }
 body.home:before {
   background:
     linear-gradient(90deg, #06132455, transparent 65%),
-    url(assets/night.jpg) center/cover;
+    url(assets/night.jpg) center/cover no-repeat;
 }
 header,
 nav,
@@ -906,4 +906,41 @@ dialog h3 {
   .tools button {
     touch-action: manipulation;
   }
+}
+.scope {
+  font-size: 15px;
+  color: #ffe2aa;
+  letter-spacing: 1.4px;
+  margin: 0 0 20px;
+}
+.jump {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin: 0 auto 24px;
+}
+.jump label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.jump select {
+  max-width: min(64vw, 300px);
+}
+.chapters section {
+  scroll-margin-top: 24px;
+}
+.chapters section:focus {
+  outline: 2px solid var(--gold);
+}
+.tile span:nth-child(2) {
+  margin-left: 0;
+}
+.tile.current span:nth-child(2) {
+  font-size: 18px;
+}
+.training button:last-child {
+  grid-column: 1/-1;
 }

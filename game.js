@@ -13,7 +13,7 @@ const {
   degree,
   dsu,
   exchange,
-  constrained,
+  optimum,
 } = Eclipse;
 const view = document.querySelector("#view");
 const key = "eclipse-step3-v2";
@@ -67,6 +67,9 @@ const award = (n) =>
   "☆".repeat(3 - n) +
   "</span></span>";
 const names = {
+  D: "Маяки",
+  Q: "Созвездие",
+  T: "Одна нить",
   F: "Свободный узор",
   K: "Краскал",
   P: "Прим",
@@ -101,7 +104,7 @@ function ornament(i) {
   const petals = Array.from(
     { length: n },
     (_, j) => `<g transform="rotate(${(j * 360) / n})">
- <path d="M0 -8 Q-18 -24 0 -49 Q18 -24 0 -8" fill="${ink}" stroke="#ffdf97"/>
+ <path d="M0 -8 Q-${12 + Math.floor(i / 7) * 2} -24 0 -49 Q${12 + Math.floor(i / 7) * 2} -24 0 -8" fill="${ink}" stroke="#ffdf97"/>
  <path d="M0 -14 L0 -42 M-5 -28 L0 -22 L5 -28" fill="none" stroke="#154054"/>
  <circle cy="-54" r="2" fill="#f6cd87"/></g>`,
   ).join("");
@@ -183,6 +186,7 @@ function home() {
     `<div class="intro"><small>✦ &nbsp; Лунная мастерская &nbsp; ✦</small>
   <h1>Изнанка<br><em>затмения</em></h1>
   <p>Затмение разорвало небо. Соедини лоскуты световой нитью и верни мотыльку его узор.</p>
+  <div class="scope">${levels.length} уровней · ${chapters.length} глав</div>
   <button class="primary" onclick="${action}">${resume ? "Продолжить" : next === undefined ? "Все полотна" : next || saves[0] ? "Продолжить · " + num(next + 1) : "Начать игру"} <span>→</span></button>
   <div class="links"><button onclick="atlas()">Карта</button><button onclick="album()">Альбом</button><button onclick="workshop()">Мастерская</button><button onclick="rules()">Правила</button></div>${warn()}</div>`,
   );
@@ -191,17 +195,34 @@ function heading(title, text) {
   return `<div class="heading"><small>✦ &nbsp; Лунная мастерская &nbsp; ✦</small><h2>${title}</h2><p>${text}</p>${warn()}${run && (!state(run).win || hasNext()) ? '<button class="resume" onclick="draw()">Вернуться к текущему полотну →</button>' : ""}</div>`;
 }
 function atlas() {
+  const current =
+    recent ??
+    levels.find((l) => !best(l.i) && unlocked(l.i))?.i ??
+    levels.length - 1;
+  const labels = [
+    "Основы",
+    "Краскал",
+    "Прим",
+    "Выбор пути",
+    "Маяки",
+    "Созвездие",
+    "Одна нить",
+    "Смешанные задачи",
+    "Сложные маршруты",
+    "Финал",
+  ];
+
   show(
     "atlas",
     heading(
       "Карта полотен",
-      `Собрано ${total()} из 14 &nbsp; · &nbsp; ★ ${levels.reduce((a, l) => a + best(l.i), 0)} из 42`,
+      `Собрано ${total()} из ${levels.length} &nbsp; · &nbsp; ★ ${levels.reduce((a, l) => a + best(l.i), 0)} из ${levels.length * 3}`,
     ) +
-      '<div class="chapters">' +
+      `<div class="jump"><button class="primary" onclick="start(${current})">К уровню ${num(current + 1)} · ${levels[current].name}</button><label>Глава <select aria-label="Перейти к главе" onchange="document.getElementById('chapter'+this.value)?.focus();this.selectedIndex=0"><option value="">Выбрать</option>${chapters.map((title, j) => `<option value="${j}">${j + 1}. ${title}</option>`).join("")}</select></label></div><div class="chapters">` +
       chapters
         .map(
           (title, j) =>
-            `<section><small>Глава ${["I", "II", "III", "IV"][j]} &nbsp; / &nbsp; ${["Основы", "Краскал", "Прим", "Выбор пути"][j]}</small><h3>${title}</h3>${levels
+            `<section tabindex="-1" id="chapter${j}"><small>Глава ${j + 1} &nbsp; / &nbsp; ${labels[j]}</small><h3>${title}</h3>${levels
               .filter((l) => l.chapter === j)
               .map((l) => {
                 const i = l.i,
@@ -219,7 +240,7 @@ function album() {
     "album",
     heading(
       "Альбом узоров",
-      `Открыто ${total()} из 14. Собери три звезды на каждом полотне.`,
+      `Открыто ${total()} из ${levels.length}. Собери три звезды на каждом полотне.`,
     ) +
       '<div class="gallery">' +
       levels
@@ -240,19 +261,13 @@ function workshop() {
     ) +
       `
  <section class="options"><label>Лоскуты <select id="size">${[6, 7, 8, 10, 12].map((n) => `<option ${n === 8 ? "selected" : ""}>${n}</option>`).join("")}</select></label>
- <div class="training">${["K", "P", "F", "L", "S", "R"].map((m) => `<button onclick="randomGame('${m}')">${names[m]}</button>`).join("")}</div></section>
+ <div class="training">${["K", "P", "F", "L", "S", "R", "D", "Q", "T"].map((m) => `<button onclick="randomGame('${m}')">${names[m]}</button>`).join("")}</div></section>
  <section class="options challenge"><h3>Обрыв нити</h3><p>Найди самую дешёвую замену порванному шву на пяти полотнах. Одна попытка на раунд.</p><button class="primary" onclick="newRepair()">Начать испытание</button></section>`,
   );
 }
 function randomGame(mode, n = Number(document.querySelector("#size").value)) {
   const seed = crypto.getRandomValues(new Uint32Array(1))[0];
-  const g = {
-    ...(n >= 8 ? Eclipse.loom(n, seed) : graph(n, seed)),
-    i: -1,
-    root: seed % n,
-    name: "Свободное полотно",
-    stages: mode,
-  };
+  const g = Eclipse.practice(n, seed, mode);
   series = [];
   enter(g, mode);
 }
@@ -302,7 +317,10 @@ function restore(g) {
   try {
     for (const item of saved) {
       const mode = method(g.stages[all.length], saved[0].mode);
-      if (mode !== item.mode || !["K", "P", "S", "F", "L", "R"].includes(mode))
+      if (
+        mode !== item.mode ||
+        !["K", "P", "S", "F", "L", "R", "D", "Q", "T"].includes(mode)
+      )
         return false;
       const s = begin(g, mode, all.at(-1)?.ids);
       for (const [added, k, take] of item.log) {
@@ -364,7 +382,7 @@ function nextStage() {
   const g = run.g;
   if (!hasNext()) {
     if (g.i < 0) randomGame(run.mode, g.n);
-    else if (g.i === 13) album();
+    else if (g.i === levels.length - 1) album();
     else start(g.i + 1);
     return;
   }
@@ -462,7 +480,7 @@ function back() {
 function hint() {
   const s = run,
     v = state(s),
-    { g, mode, ids, limits, fixed, blocked } = s;
+    { g, mode, ids } = s;
   if (v.win) return;
   resetSelection();
   if (mode === "K" || mode === "P") {
@@ -488,13 +506,13 @@ function hint() {
       message = "Сними " + label(marked) + ". Это самый дорогой шов в цикле.";
     }
   } else {
-    const add = constrained(g, limits, ids, blocked);
+    const add = optimum(s, ids);
     if (add.cost === s.best) {
       marked = add.ids.find((k) => !ids.includes(k));
       message =
         "Добавь " + label(marked) + ". После этого ещё можно уложиться в цель.";
     } else {
-      const target = constrained(g, limits, fixed, blocked);
+      const target = optimum(s);
       marked = ids.find((k) => !target.ids.includes(k));
       message =
         "Сними " + label(marked) + ". С текущими швами минимум недостижим.";
@@ -594,6 +612,12 @@ function field(v, board = run) {
     .map(([x, y], j) => {
       const dark = mode === "P" && d.find(j) !== d.find(g.root);
       const fragile = board.limits?.some(([v]) => v === j);
+      const marked = board.marks?.includes(j);
+      const halo =
+        mode === "D" ? "#6ef9ff" : mode === "Q" ? "#ffdb68" : "#ff9cf5";
+      const ring = marked
+        ? `<circle r="${radius + 5}" fill="#071831" stroke="${halo}" stroke-width="4"/><circle r="${radius + 1}" fill="none" stroke="#081b32" stroke-width="3"/>`
+        : "";
       const fill = fragile
         ? "#ffc3d5"
         : mode === "P"
@@ -601,7 +625,7 @@ function field(v, board = run) {
             ? "#213758"
             : "#ffda86"
           : colors[d.find(j)];
-      return `<g transform="translate(${x} ${y})" class="node"><circle r="${radius}" fill="${fill}" stroke="${fragile ? "#ff669e" : "#ffe4a8"}" stroke-width="${fragile ? 5 : 2}"/><circle r="${radius - 5}" fill="none" stroke="${dark ? "#b2bfd7" : "#4d493d"}" stroke-width="1.5" stroke-dasharray="4 3"/><text y="${compact ? 7 : 9}" fill="${dark ? "white" : "#0b1c32"}">${abc[j]}</text></g>`;
+      return `<g transform="translate(${x} ${y})" class="node"><title>${abc[j]}${marked ? (mode === "D" ? " · маяк" : mode === "Q" ? " · звезда" : " · конец пути") : ""}</title>${ring}<circle r="${radius}" fill="${marked ? halo : fill}" stroke="${fragile ? "#ff669e" : "#ffe4a8"}" stroke-width="${fragile ? 5 : 2}"/><circle r="${radius - 5}" fill="none" stroke="${dark ? "#b2bfd7" : "#4d493d"}" stroke-width="1.5" stroke-dasharray="4 3"/><text y="${compact ? 7 : 9}" fill="${dark ? "white" : "#0b1c32"}">${abc[j]}</text></g>`;
     })
     .join("");
   return `<div class="hoop ${compact ? "compact" : ""}"><svg viewBox="0 0 500 500" role="group" aria-label="Полотно. Выбери шов и нажми повторно."><circle cx="250" cy="250" r="237" stroke="#cea876" stroke-width="2" stroke-dasharray="3 7" fill="none"/>${lines + buttons + nodes}</svg></div>`;
@@ -628,6 +652,13 @@ view.addEventListener("keydown", (e) => {
 function coaching(s, v) {
   const { mode, g, ids, limits, pending, skipped } = s;
   const step = ids.length + skipped.length;
+  const targets = s.marks.map((v) => abc[v]).join(", ");
+  if (mode === "D")
+    return `Голубые маяки ${targets} должны остаться в разных сетях. Подключи каждый лоскут ровно к одному маяку. Ищи самый дешёвый вариант.`;
+  if (mode === "Q")
+    return `Соедини золотые звёзды ${targets} с минимальным расходом. Остальные лоскуты можно пропустить или использовать для обхода.`;
+  if (mode === "T")
+    return `Проложи самый дешёвый путь от ${abc[s.marks[0]]} до ${abc[s.marks[1]]} через все лоскуты по одному разу. У розовых концов по одному шву, у остальных по два. Начни с любого шва.`;
   if (mode === "F") {
     if (g.i === 0) {
       if (!step)
@@ -689,6 +720,15 @@ function coaching(s, v) {
   );
 }
 function goalLine(s, v) {
+  if (s.mode === "D") {
+    const lit = new Set(s.marks.map(v.d.find));
+    const connected = Array.from({ length: s.g.n }, (_, i) => i).filter((i) =>
+      lit.has(v.d.find(i)),
+    ).length;
+    return "Свет · " + connected + "/" + s.g.n;
+  }
+  if (s.mode === "Q") return "Групп звёзд · " + v.groups;
+  if (s.mode === "T") return "Швов · " + s.ids.length + "/" + (s.g.n - 1);
   if (s.mode === "S") return "Сэкономь ещё " + (v.spent - s.best) + " ед.";
   if (s.mode === "L")
     return s.limits
@@ -698,9 +738,15 @@ function goalLine(s, v) {
   return "Групп · " + v.d.count;
 }
 function objective(s, v) {
+  if (
+    s.mode === "T" &&
+    s.ids.length &&
+    !Number.isFinite(optimum(s, s.ids).cost)
+  )
+    return "Путь зашёл в тупик. Через все лоскуты уже не пройти. Сними шов двойным нажатием или отмени ход.";
   if (v.full)
     return (
-      "Дерево готово, но расход выше цели на " +
+      "Расход выше цели на " +
       (v.spent - s.best) +
       ". Сними дорогой шов двойным нажатием и найди замену."
     );
@@ -722,10 +768,16 @@ const rewards = [
   "В реке отразились два пути к луне.",
   "Оба пути сошлись у озера. В воде видно оборванное полотно неба.",
   "Зеркало ночи прояснилось. Осталось вернуть последний узор на крылья.",
-  "Лунный мотылёк снова расправил крылья. Затмение закончилось.",
+  "Мотылёк расправил крылья. За озером погасли маяки. Помоги лодкам найти берег.",
 ];
 function resultText() {
   const { g, mode } = run;
+  if (mode === "D")
+    return `У каждого маяка своя сеть. Все лоскуты получили свет. Всего сетей получилось ${run.marks.length}.`;
+  if (mode === "Q")
+    return `Все звёзды связаны. В созвездии ${run.ids.length + 1} из ${g.n} лоскутов. Расход нити минимален.`;
+  if (mode === "T")
+    return `Путь прошёл через все лоскуты без развилок. Для сравнения, обычному дереву на этом поле нужно ${solve(g).cost} ед. нити.`;
   if (mode === "F" && g.i === 0)
     return "1 + 2 и 2 + 1 дают один расход. Это оптимальное дерево. Дальше ты узнаешь, как находить минимум на любом поле.";
   if (mode === "K" && g.i === 1)
@@ -766,7 +818,8 @@ function draw() {
     { g, mode, ids, pending } = s;
   const i = series.length,
     more = hasNext();
-  const meta = g.i < 0 ? "Мастерская" : "Полотно " + num(g.i + 1) + " / 14";
+  const meta =
+    g.i < 0 ? "Мастерская" : "Уровень " + num(g.i + 1) + " / " + levels.length;
   const phases =
     g.i < 0
       ? ""
@@ -776,15 +829,15 @@ function draw() {
     ? "Дальше · " + names[method(g.stages[i + 1], series[0]?.mode || mode)]
     : g.i < 0
       ? "Новое полотно"
-      : g.i === 13
+      : g.i === levels.length - 1
         ? "К альбому"
-        : "Следующее полотно →";
+        : "Следующий уровень →";
   const front = `<small>${meta} &nbsp; / &nbsp; ${modeName}</small>${phases}`;
   const won = v.win
-    ? `<h2>${more ? "Этап пройден" : g.i === 13 ? "Затмение позади!" : "Полотно готово!"}</h2>
+    ? `<h2>${more ? "Этап пройден" : g.i === levels.length - 1 ? "Затмение позади!" : "Полотно готово!"}</h2>
  <div class="reward">${!more ? ornament(Math.max(0, g.i)) : ""}<div>${award(more ? v.stars : score())}<p>Расход ${v.spent} · Цель ${s.best}</p></div></div>
  <p class="story">${resultText()}</p>
- ${!more && g.i >= 0 ? `<p class="chapter-note">${rewards[g.i]}</p>` : ""}
+ ${!more && g.i >= 0 ? `<p class="chapter-note">${g.story || rewards[g.i]}</p>` : ""}
  ${(more ? v.stars : score()) < 3 ? `<p class="chapter-note">${(more ? v.stars : score()) === 1 ? "Подсказка стоит двух звёзд." : "За ошибку или отмену снимается одна звезда."} ${more ? "Можно повторить этот этап." : "В зачёт идёт худший этап полотна."}</p>` : ""}
  <button class="primary advance" onclick="nextStage()">${next}</button>
  <div class="tools"><button onclick="review()">Разбор</button>${["K", "P"].includes(mode) ? '<button onclick="review(true)">Сравнить методы</button>' : ""}
@@ -804,7 +857,7 @@ function draw() {
       : "Нажми на линию или цену. Нажми ещё раз для подтверждения.");
   const body = `<h2>${g.name}</h2>
  <div class="resources"><span>Расход / цель <b>${v.spent} / ${s.best}</b></span><b>${goalLine(s, v)}</b></div>
- <div class="meter"><div style="width:${100 * (mode === "S" ? s.best / v.spent : ids.length / (g.n - 1))}%"></div></div>
+ <div class="meter"><div style="width:${100 * (mode === "S" ? s.best / v.spent : mode === "D" ? ids.length / (g.n - s.marks.length) : mode === "Q" ? (s.marks.length - v.groups) / (s.marks.length - 1) : ids.length / (g.n - 1))}%"></div></div>
  <p class="tip">${coaching(s, v)}</p>
  <div class="msg ${bad || (alert && !message) ? "error" : ""}" role="status">${note}</div>
  <div class="actions">${helper}${mode === "K" ? `<button class="primary" id="skip" ${available ? "" : "disabled"} onclick="play(false)">Пропустить</button>` : ""}</div>
@@ -828,9 +881,9 @@ function review(compare = false) {
     ? example(mode)
     : column(
         "Один из минимумов",
-        constrained(g, run.limits, run.fixed, run.blocked).ids.map((k) => ({
+        optimum(run).ids.map((k) => ({
           k,
-          kind: run.fixed.includes(k) ? "закреплён" : "в дереве",
+          kind: run.fixed.includes(k) ? "закреплён" : "в решении",
         })),
         run.best,
       );
@@ -844,7 +897,7 @@ function review(compare = false) {
       hints +
       "   Отмены · " +
       undos +
-      ". Допустимы разные минимальные деревья.";
+      ". Подходит любое решение с минимальным расходом.";
   show(
     "review",
     heading(

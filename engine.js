@@ -109,25 +109,424 @@ const Eclipse = (() => {
     [loom(12, 223), "BRSL", 3],
     [loom(12, 581), "BORSL", 6],
   ];
-  const levels = campaign.map(([board, stages, root = 0], i) => ({
-    ...board,
+  // Колесо и решётка добавляют развилки и диагональные обходы.
+  function board(shape, n, seed) {
+    if (shape === "rings") return loom(n, seed);
+    const random = rng(seed),
+      e = [],
+      points = [];
+    const link = (u, v) =>
+      e.push({
+        a: Math.min(u, v),
+        b: Math.max(u, v),
+        w: 1 + Math.floor(random() * 12),
+      });
+    if (shape === "wheel") {
+      for (let i = 0; i < n - 1; i++) {
+        const angle = (i * 2 * Math.PI) / (n - 1);
+        points.push([250 + 194 * Math.sin(angle), 250 - 194 * Math.cos(angle)]);
+        link(i, (i + 1) % (n - 1));
+        link(i, n - 1);
+      }
+      points.push([250, 250]);
+    } else {
+      const cols = n / 3;
+      for (let i = 0; i < n; i++) {
+        const x = i % cols,
+          y = Math.floor(i / cols);
+        points.push([
+          250 + (x - (cols - 1) / 2) * (cols === 3 ? 136 : 108),
+          250 + (y - 1) * (cols === 3 ? 136 : 118),
+        ]);
+        if (x) link(i - 1, i);
+        if (y) link(i - cols, i);
+        if (x && y)
+          random() < 0.5 ? link(i - cols - 1, i) : link(i - 1, i - cols);
+      }
+    }
+    return { n, e, points };
+  }
+  chapters.push(
+    "Сигнальные огни",
+    "Звёздный атлас",
+    "Шёлковый лабиринт",
+    "Острова тумана",
+    "Полярная ночь",
+    "Возвращение рассвета",
+  );
+  // Для каждого поля заданы форма, размер, веса по зерну, этапы и метки.
+  // D разделяет маяки, Q связывает звёзды, T прокладывает сквозной путь.
+  const journey = [
+    [
+      "Два берега",
+      "wheel",
+      7,
+      11001,
+      "D",
+      "AD",
+      "Оба берега видят свет. Вслед за ним в дельту вошли лодки.",
+    ],
+    [
+      "Огни дельты",
+      "rings",
+      8,
+      11520,
+      "PD",
+      "BG",
+      "Вода разнесла огни по двум рукавам реки.",
+    ],
+    [
+      "Лодочная станция",
+      "grid",
+      9,
+      12019,
+      "D",
+      "AI",
+      "Последняя лодка вернулась. На мачте вспыхнул третий фонарь.",
+    ],
+    [
+      "Третий фонарь",
+      "wheel",
+      10,
+      12504,
+      "D",
+      "ADG",
+      "Три луча выхватили из тумана чьи-то белые паруса.",
+    ],
+    [
+      "Белые паруса",
+      "rings",
+      10,
+      13061,
+      "KD",
+      "CEI",
+      "Корабли идут на север. На горизонте видна гавань.",
+    ],
+    [
+      "Тихая гавань",
+      "grid",
+      12,
+      13646,
+      "PRD",
+      "ADJ",
+      "В гавани хранится карта, на которой исчезли все звёзды.",
+    ],
+    [
+      "Ковш",
+      "wheel",
+      7,
+      14063,
+      "Q",
+      "ACE",
+      "Три звезды зажглись над колодцем.",
+    ],
+    [
+      "Лисья тропа",
+      "grid",
+      9,
+      14670,
+      "Q",
+      "ACG",
+      "Лиса пробежала по тропе и стряхнула иней с ветвей.",
+    ],
+    [
+      "Ледяная ветвь",
+      "rings",
+      8,
+      15085,
+      "FQ",
+      "ABDF",
+      "Сквозь прозрачный лёд проступил силуэт птицы.",
+    ],
+    [
+      "Крыло лебедя",
+      "wheel",
+      11,
+      15555,
+      "Q",
+      "ACFHI",
+      "Лебедь поднялся над лесом. За ним тянется перламутровый след.",
+    ],
+    [
+      "Жемчужный хвост",
+      "rings",
+      10,
+      16119,
+      "SQ",
+      "ACDFI",
+      "В сияющем хвосте кометы показался дракон.",
+    ],
+    [
+      "Спящий дракон",
+      "grid",
+      12,
+      16549,
+      "DQ",
+      "ADFL",
+      "Дракон выдохнул облако пара. В нём блеснуло ушко иглы.",
+    ],
+    [
+      "Ушко иглы",
+      "wheel",
+      7,
+      17173,
+      "T",
+      "AC",
+      "Нить проскользнула в самое узкое отверстие.",
+    ],
+    [
+      "Змейка",
+      "grid",
+      9,
+      17504,
+      "T",
+      "AI",
+      "На шёлке остался след, похожий на изгиб реки.",
+    ],
+    [
+      "Петля времени",
+      "rings",
+      8,
+      18024,
+      "PT",
+      "AH",
+      "Часовая стрелка сдвинулась. Полночь совсем близко.",
+    ],
+    [
+      "Витая лестница",
+      "wheel",
+      10,
+      18506,
+      "T",
+      "BF",
+      "На вершине башни ветер подхватил конец нити.",
+    ],
+    [
+      "Речной меандр",
+      "rings",
+      10,
+      19004,
+      "FT",
+      "CG",
+      "Нить обогнула скалы и легла поперёк ущелья.",
+    ],
+    [
+      "Подвесной мост",
+      "grid",
+      12,
+      19504,
+      "ST",
+      "AL",
+      "Мост выдержал. Вдалеке показались острова.",
+    ],
+    [
+      "Северная отмель",
+      "grid",
+      9,
+      20030,
+      "LD",
+      "CDH",
+      "Между островами открылась узкая полоса суши.",
+    ],
+    [
+      "Залив туманов",
+      "rings",
+      10,
+      20521,
+      "PRQ",
+      "BDEG",
+      "Ветер разогнал туман над заливом.",
+    ],
+    [
+      "Четыре ветра",
+      "wheel",
+      11,
+      21012,
+      "D",
+      "ADFH",
+      "Четыре ветра натянули паруса.",
+    ],
+    [
+      "Ночное течение",
+      "grid",
+      12,
+      21503,
+      "KRT",
+      "CJ",
+      "Течение вынесло лодку к синим скалам.",
+    ],
+    [
+      "Синие скалы",
+      "rings",
+      12,
+      22118,
+      "QD",
+      "ACFH",
+      "На скалах вспыхнули сигнальные костры.",
+    ],
+    [
+      "Порт маяков",
+      "grid",
+      12,
+      22578,
+      "BSD",
+      "ACHJ",
+      "Корабль вошёл в порт. Над причалом зажглось полярное сияние.",
+    ],
+    [
+      "Морозный узор",
+      "rings",
+      10,
+      23089,
+      "LQ",
+      "ACEG",
+      "Иней сложился в первый знак зимнего неба.",
+    ],
+    [
+      "Танец льдин",
+      "grid",
+      12,
+      23536,
+      "DT",
+      "BI",
+      "Две льдины сошлись, открыв дорогу к полюсу.",
+    ],
+    [
+      "Звёздная россыпь",
+      "wheel",
+      12,
+      24039,
+      "KQ",
+      "ACDFHJ",
+      "Звёзды отразились в хрустальном куполе.",
+    ],
+    [
+      "Хрустальный купол",
+      "rings",
+      12,
+      24512,
+      "SLD",
+      "DFK",
+      "С купола скатились три светящиеся капли.",
+    ],
+    [
+      "Стрела компаса",
+      "grid",
+      12,
+      25003,
+      "PRT",
+      "DF",
+      "Компас указал на самую яркую звезду.",
+    ],
+    [
+      "Полярная звезда",
+      "rings",
+      12,
+      25564,
+      "BOQ",
+      "ABEGKL",
+      "Звезда указала мотыльку путь домой.",
+    ],
+    [
+      "Долина росы",
+      "grid",
+      12,
+      26054,
+      "KRD",
+      "ADIL",
+      "Небо посветлело на востоке.",
+    ],
+    [
+      "Песочные часы",
+      "rings",
+      12,
+      26501,
+      "ST",
+      "EH",
+      "Последняя песчинка упала в нижнюю чашу.",
+    ],
+    [
+      "Солнечный венец",
+      "wheel",
+      12,
+      27051,
+      "DQ",
+      "BDFIJ",
+      "Над горизонтом показался золотой обод.",
+    ],
+    [
+      "Последняя тень",
+      "grid",
+      12,
+      27504,
+      "BLT",
+      "AH",
+      "Тень растаяла у подножия горы.",
+    ],
+    [
+      "Предрассветный хор",
+      "rings",
+      12,
+      28017,
+      "SRQ",
+      "ACDFHK",
+      "Первые птицы запели. Осталось соединить края неба.",
+    ],
+    [
+      "Первый луч",
+      "grid",
+      12,
+      28557,
+      "BORDT",
+      "AL",
+      "Мотылёк вышел из тени. Все пятьдесят узоров ожили в свете нового дня.",
+    ],
+  ];
+  for (const [name, shape, n, seed, stages, labels, story] of journey) {
+    const marks = [...labels].map((c) => alphabet.indexOf(c));
+    names.push(name);
+    campaign.push([
+      { ...board(shape, n, seed), marks, story },
+      stages,
+      marks[0],
+    ]);
+  }
+  const levels = campaign.map(([field, stages, root = 0], i) => ({
+    ...field,
     stages,
     root,
     i,
     name: names[i],
     mode: stages[0],
-    chapter: i < 3 ? 0 : i < 7 ? 1 : i < 11 ? 2 : 3,
+    chapter:
+      i < 3
+        ? 0
+        : i < 7
+          ? 1
+          : i < 11
+            ? 2
+            : i < 14
+              ? 3
+              : 4 + Math.floor((i - 14) / 6),
   }));
   function dsu(g, ids) {
     const p = Array.from({ length: g.n }, (_, i) => i);
     function find(x) {
       return p[x] === x ? x : (p[x] = find(p[x]));
     }
-    for (const k of ids) {
-      const { a, b } = g.e[k];
+    function join(a, b) {
+      if (find(a) === find(b)) return false;
       p[find(a)] = find(b);
+      return true;
     }
-    return { find, count: new Set(p.map((_, i) => find(i))).size };
+    for (const k of ids) join(g.e[k].a, g.e[k].b);
+    return {
+      find,
+      join,
+      get count() {
+        return new Set(p.map((_, i) => find(i))).size;
+      },
+    };
   }
   function options(g, mode, chosen, skipped) {
     const { find } = dsu(g, chosen),
@@ -284,6 +683,112 @@ const Eclipse = (() => {
     const reverse = { ...g, e: g.e.map((e) => ({ ...e, w: 20 - e.w })) };
     return solve(reverse).ids;
   }
+  // Минимальное дерево на выбранных вершинах. В режиме маяков
+  // виртуально объединяем их до начала Краскала, чтобы не связать два огня.
+  function span(g, initial, vertices, beacons = []) {
+    const ids = [];
+    const { join } = dsu(g, []);
+    for (const v of beacons.slice(1)) join(beacons[0], v);
+    for (const k of initial) {
+      const { a, b } = g.e[k];
+      if (!join(a, b)) return { cost: Infinity, ids: [] };
+      ids.push(k);
+    }
+    const sorted = g.e.map((_, k) => k).sort((a, b) => g.e[a].w - g.e[b].w);
+    for (const k of sorted) {
+      const { a, b } = g.e[k];
+      if (vertices.has(a) && vertices.has(b) && join(a, b)) ids.push(k);
+    }
+    const need = vertices.size - Math.max(1, beacons.length);
+    return { cost: ids.length === need ? cost(g, ids) : Infinity, ids };
+  }
+  // Звёзды обязательны. Каждый прочий лоскут можно использовать для обхода.
+  function constellation(g, marks, initial) {
+    const required = new Set(marks);
+    for (const k of initial) {
+      required.add(g.e[k].a);
+      required.add(g.e[k].b);
+    }
+    const optional = Array.from({ length: g.n }, (_, i) => i).filter(
+      (v) => !required.has(v),
+    );
+    let best = { cost: Infinity, ids: [] };
+    for (let mask = 0; mask < 2 ** optional.length; mask++) {
+      const vertices = new Set(required);
+      optional.forEach((v, i) => {
+        if (mask & (1 << i)) vertices.add(v);
+      });
+      const tree = span(g, initial, vertices);
+      if (tree.cost < best.cost) best = tree;
+    }
+    return best;
+  }
+  // Перебираем простые пути между концами нити. Путь обязан
+  // включать все уже сделанные стежки, даже если они пока разрознены.
+  function trail(g, [from, to], initial) {
+    const adj = Array.from({ length: g.n }, () => []);
+    g.e.forEach(({ a, b }, k) => {
+      adj[a].push([b, k]);
+      adj[b].push([a, k]);
+    });
+    let best = { cost: Infinity, ids: [] };
+    const path = [];
+    function visit(v, mask, spent) {
+      if (spent >= best.cost) return;
+      if (v === to) {
+        if (path.length === g.n - 1 && initial.every((k) => path.includes(k)))
+          best = { cost: spent, ids: [...path] };
+        return;
+      }
+      for (const [w, k] of adj[v]) {
+        if (mask & (1 << w)) continue;
+        path.push(k);
+        visit(w, mask | (1 << w), spent + g.e[k].w);
+        path.pop();
+      }
+    }
+    visit(from, 1 << from, 0);
+    return best;
+  }
+  function optimum(s, initial = s.fixed) {
+    const { mode, g, marks } = s;
+    if (mode === "D")
+      return span(
+        g,
+        initial,
+        new Set(Array.from({ length: g.n }, (_, v) => v)),
+        marks,
+      );
+    if (mode === "Q") return constellation(g, marks, initial);
+    if (mode === "T") return trail(g, marks, initial);
+    return constrained(g, s.limits, initial, s.blocked);
+  }
+  function practice(n, seed, mode) {
+    const g = {
+      ...(["D", "Q", "T"].includes(mode)
+        ? board(n < 8 ? "wheel" : "rings", n, seed)
+        : n >= 8
+          ? loom(n, seed)
+          : graph(n, seed)),
+      i: -1,
+      root: seed % n,
+      name: "Свободное полотно",
+      stages: mode,
+    };
+    if (["D", "Q", "T"].includes(mode)) {
+      const a = seed % n;
+      g.marks =
+        mode === "T"
+          ? n < 8
+            ? [0, Math.floor(n / 2)]
+            : [0, n - 1]
+          : Array.from(
+              { length: mode === "D" ? (n < 10 ? 2 : 3) : Math.ceil(n / 2) },
+              (_, i) => (a + i * 2) % n,
+            );
+    }
+    return g;
+  }
   function begin(g, mode = g.mode, previous) {
     let fixed = [],
       blocked = [],
@@ -301,10 +806,12 @@ const Eclipse = (() => {
       ids = [...fixed];
     }
     if (mode === "L") limits = limitsFor(g);
-    const best = constrained(g, limits, fixed, blocked).cost;
+    const marks = ["Q", "D", "T"].includes(mode) ? g.marks : [];
+    const best = optimum({ g, mode, marks, limits, fixed, blocked }).cost;
     return {
       g,
       mode,
+      marks,
       fixed,
       blocked,
       limits,
@@ -328,17 +835,21 @@ const Eclipse = (() => {
       ids,
       skipped.concat(blocked),
     );
-    const win =
-      d.count === 1 &&
-      ids.length === g.n - 1 &&
-      spent === best &&
-      s.pending === null;
-    const full = d.count === 1 && !win && mode !== "S";
+    const groups = new Set(s.marks.map(d.find)).size;
+    const complete =
+      mode === "D"
+        ? groups === s.marks.length && d.count === groups
+        : mode === "Q"
+          ? groups === 1
+          : d.count === 1 && ids.length === g.n - 1;
+    const win = complete && spent === best && s.pending === null;
+    const full = complete && !win && mode !== "S";
     const stars = win
       ? 3 - Number(!!(s.mistakes || s.undos || s.hints)) - Number(s.hints > 0)
       : 0;
     return {
       d,
+      groups,
       spent,
       available,
       win,
@@ -460,6 +971,31 @@ const Eclipse = (() => {
           ". " +
           (mode === "K" ? "Выбери «Пропустить»." : "Новый шов замкнёт цикл."),
       );
+    if (mode === "D") {
+      const lit = new Set(s.marks.map(d.find));
+      if (lit.has(d.find(e.a)) && lit.has(d.find(e.b)))
+        return reject(
+          "Этот шов соединит два маяка. Каждому нужна своя отдельная сеть.",
+        );
+    }
+    if (mode === "T") {
+      for (const v of [e.a, e.b]) {
+        const end = s.marks.includes(v);
+        if (degree(g, ids, v) >= (end ? 1 : 2))
+          return reject(
+            end
+              ? "Лоскут " +
+                  alphabet[v] +
+                  " на конце пути. Здесь может быть только один шов."
+              : "В " + alphabet[v] + " уже два шва. Третий создаст развилку.",
+          );
+      }
+      const next = dsu(g, [...ids, k]);
+      if (next.count > 1 && next.find(s.marks[0]) === next.find(s.marks[1]))
+        return reject(
+          "Концы встретятся слишком рано. Включи в маршрут все лоскуты.",
+        );
+    }
     const violation = limits.find(([v, n]) => degree(g, [...ids, k], v) > n);
     if (violation)
       return reject(
@@ -489,6 +1025,8 @@ const Eclipse = (() => {
   return {
     levels,
     chapters,
+    practice,
+    optimum,
     alphabet,
     graph,
     loom,
