@@ -203,6 +203,18 @@ b,
   text-shadow: 0 1px 6px #000;
   background: #07132977;
 }
+.gdd-link {
+  display: inline-block;
+  color: #ffe1a6;
+  margin-top: 10px;
+  padding: 5px 0;
+  font-size: 15px;
+  text-underline-offset: 4px;
+  text-shadow: 0 1px 4px #07152a, 0 1px 8px #07152a;
+}
+.gdd-link:hover, .gdd-link:focus-visible {
+  color: white;
+}
 .heading {
   text-align: center;
   margin: 4vh auto 3vh;
@@ -943,4 +955,15 @@ dialog h3 {
 }
 .training button:last-child {
   grid-column: 1/-1;
+}
+@media (max-height: 735px) and (max-aspect-ratio: 6/5) {
+  .home main {
+    padding-top: 36svh;
+  }
+  .intro .primary {
+    margin-top: 10px;
+  }
+  .intro h1 {
+    font-size: clamp(43px, 7.5svh, 54px);
+  }
 }

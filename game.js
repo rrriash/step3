@@ -188,7 +188,8 @@ function home() {
   <p>Затмение разорвало небо. Соедини лоскуты световой нитью и верни мотыльку его узор.</p>
   <div class="scope">${levels.length} уровней · ${chapters.length} глав</div>
   <button class="primary" onclick="${action}">${resume ? "Продолжить" : next === undefined ? "Все полотна" : next || saves[0] ? "Продолжить · " + num(next + 1) : "Начать игру"} <span>→</span></button>
-  <div class="links"><button onclick="atlas()">Карта</button><button onclick="album()">Альбом</button><button onclick="workshop()">Мастерская</button><button onclick="rules()">Правила</button></div>${warn()}</div>`,
+  <div class="links"><button onclick="atlas()">Карта</button><button onclick="album()">Альбом</button><button onclick="workshop()">Мастерская</button><button onclick="rules()">Правила</button></div>
+  <a class="gdd-link" href="docs/GDD.pdf" target="_blank" rel="noopener">Дизайн-документ игры (PDF)</a>${warn()}</div>`,
   );
 }
 function heading(title, text) {
