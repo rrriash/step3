@@ -2,8 +2,6 @@
 
 **[Отчёт по проектированию информационной системы (PDF)](https://rrriash.github.io/step3/docs/design/design-document.pdf)** · [Дизайн-документ ИС на GitHub](docs/design/design-document.md)
 
-**[Дизайн-документ игры (GDD)](docs/GDD.md)** · [Открыть GDD в PDF](https://rrriash.github.io/step3/docs/GDD.pdf)
-
 [Играть в браузере](https://rrriash.github.io/step3/) · [Видео игры, 23 секунды](https://rrriash.github.io/step3/docs/demo.mp4) · [Презентация](https://rrriash.github.io/step3/docs/defense.pptx)
 
 Затмение разорвало небо на лоскуты. Помогите лунному мотыльку вернуть узор на крыльях. В первой главе соедините все лоскуты без циклов и потратьте как можно меньше световой нити. Число на шве показывает его цену. Для пяти лоскутов понадобится ровно четыре шва.
